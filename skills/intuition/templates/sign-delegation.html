@@ -493,6 +493,15 @@ async function approveHybrid() {
       ? 'MultiVault: ' + predictedHybrid + ' approved for DEPOSIT | REDEMPTION (type 3)' : 'Approve FAILED', r.status === 'success' ? 'success' : 'error');
   } catch (e) { setStatus('setupStatus', 'Approve failed: ' + (e.shortMessage || e.message), 'error'); showFatal('approve', e.message); }
 }
+// Decimal TRUST amounts ("0.01", "1.5") to wei; BigInt() alone rejects decimals.
+function trustToWei(amt) {
+  const s = String(amt).trim();
+  const [whole, frac = ""] = s.split(".");
+  if (!/^\d+$/.test(whole) || (frac !== "" && !/^\d*$/.test(frac)))
+    throw new Error('amount must be a number like 0.01');
+  const fracWei = (frac + "000000000000000000").slice(0, 18);
+  return BigInt(whole) * 10n ** 18n + BigInt(fracWei || "0");
+}
 async function fundHybrid() {
   if (!predictedHybrid) return setStatus('setupStatus', 'Predicting the Hybrid address failed — check the network and owner.', 'error');
   const amt = prompt('Send how much TRUST to the Hybrid?', '0.01');
@@ -501,7 +510,7 @@ async function fundHybrid() {
     const s = await loadSdk();
     const wc = s.createWalletClient({ account: OWNER_EOA, chain, transport: s.custom(window.ethereum) });
     setStatus('setupStatus', 'Send popup…', 'warn');
-    const h = await wc.sendTransaction({ to: predictedHybrid, value: BigInt(amt) * 10n ** 18n, chain, account: OWNER_EOA });
+    const h = await wc.sendTransaction({ to: predictedHybrid, value: trustToWei(amt), chain, account: OWNER_EOA });
     const r = await pubClient(s).waitForTransactionReceipt({ hash: h });
     setStatus('setupStatus', r.status === 'success' ? 'Funded ' + amt + ' TRUST' : 'Fund FAILED', r.status === 'success' ? 'success' : 'error');
   } catch (e) { setStatus('setupStatus', 'Fund failed: ' + (e.shortMessage || e.message), 'error'); }
